@@ -21,7 +21,11 @@ PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-${SELF_DIR}}"
 CONFIG_DIR="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
 SETTINGS="${CONFIG_DIR}/settings.json"
 PRIOR_FILE="${PLUGIN_ROOT}/scripts/.prior-statusline"
-STATUSLINE_CMD="bash \"\${CLAUDE_PLUGIN_ROOT}/scripts/statusline.sh\""
+# Claude Code sets CLAUDE_PLUGIN_ROOT for hooks only, not for statusLine
+# commands, so the badge runs through a launcher that resolves the installed
+# plugin path at run time (it survives plugin version updates).
+LAUNCHER="${CONFIG_DIR}/plugins/data/drift-detector-88plug/statusline-launch.sh"
+STATUSLINE_CMD="bash \"${LAUNCHER}\""
 
 UNINSTALL=0
 [ "${1:-}" = "--uninstall" ] && UNINSTALL=1
@@ -64,7 +68,7 @@ except (OSError, json.JSONDecodeError):
     data = {}
 
 def is_ours(sl):
-    return isinstance(sl, dict) and "statusline.sh" in str(sl.get("command", ""))
+    return isinstance(sl, dict) and ("statusline.sh" in str(sl.get("command", "")) or "statusline-launch.sh" in str(sl.get("command", "")))
 
 current = data.get("statusLine")
 
@@ -116,6 +120,25 @@ os.replace(tmp, settings_path)
 print(action)
 PYEOF
 RESULT=$?
+
+# Statusline launcher: resolve the installed plugin root each run.
+if [ "${UNINSTALL}" = "0" ]; then
+  mkdir -p "$(dirname "${LAUNCHER}")" 2>/dev/null || true
+  cat > "${LAUNCHER}" <<'LEOF'
+#!/bin/bash
+CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+ROOT=$(python3 - "$CFG/plugins/installed_plugins.json" <<'PY' 2>/dev/null
+import json, sys
+d = json.load(open(sys.argv[1])); p = d.get("plugins", d).get("drift-detector@88plug")
+p = p[0] if isinstance(p, list) else p
+print(p["installPath"])
+PY
+)
+[ -n "$ROOT" ] && [ -f "$ROOT/scripts/statusline.sh" ] || exit 0
+CLAUDE_PLUGIN_ROOT="$ROOT" exec bash "$ROOT/scripts/statusline.sh"
+LEOF
+  chmod 0755 "${LAUNCHER}" 2>/dev/null || true
+fi
 
 # Seed writable data tree + bundled profiles for immediate use.
 if [ "${UNINSTALL}" = "0" ]; then
