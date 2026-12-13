@@ -68,7 +68,10 @@ except (OSError, json.JSONDecodeError):
     data = {}
 
 def is_ours(sl):
-    return isinstance(sl, dict) and ("statusline.sh" in str(sl.get("command", "")) or "statusline-launch.sh" in str(sl.get("command", "")))
+    # Match our own command only: a substring test on "statusline.sh" also
+    # matched other badges such as caveman-statusline.sh and skipped install.
+    cmd = str(sl.get("command", "")) if isinstance(sl, dict) else ""
+    return "statusline-launch.sh" in cmd or "drift-detector" in cmd
 
 current = data.get("statusLine")
 
