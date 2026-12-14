@@ -36,6 +36,9 @@ find hooks/ -name "*.sh" | while read -r f; do
     bash -n "$f" && echo "  ok: $f"
 done
 
+echo "=== smoke: command allowed-tools names ==="
+"$PY" tests/test_command_tools.py
+
 echo "=== smoke: all good ==="
 
 echo "== run-python launcher =="
