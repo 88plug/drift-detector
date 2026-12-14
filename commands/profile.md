@@ -1,7 +1,7 @@
 ---
 description: Manage the active drift profile — /drift-detector:profile [name | list | show].
 argument-hint: "[name|list|show]"
-allowed-tools: Bash(bash:*), Bash(/scripts/run-python.sh:*), Bash(cat:*), Bash(printf:*)
+allowed-tools: Bash(bash:*), Bash(cat:*), Bash(printf:*)
 ---
 
 Manage drift profiles. The argument is: `$ARGUMENTS`

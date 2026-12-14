@@ -1,6 +1,6 @@
 ---
 description: Show the current drift status for this session (live score, trend, drift rate).
-allowed-tools: Bash(bash:*), Bash(/scripts/run-python.sh:*), Bash(bash:*), mcp__drift-detector__drift_status, mcp__drift-detector__drift_recent
+allowed-tools: Bash(bash:*), mcp__plugin_drift-detector_drift-detector__drift_status, mcp__plugin_drift-detector_drift-detector__drift_recent, mcp__plugin_drift-detector_drift-detector__drift_explain
 ---
 
 Report the current drift status concisely.
