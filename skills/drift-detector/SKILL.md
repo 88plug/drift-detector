@@ -18,10 +18,12 @@ user's active output contract and exposes that state to you.
 
 ## How to consult
 
-Use the MCP tools (server name `drift-detector`):
+Hooks score every turn without a tool call. Use the MCP tools only to inspect.
+Pass `session_id` (`CLAUDE_CODE_SESSION_ID` or `GROK_SESSION_ID`). Omitting it
+returns an empty ok session, not the previous one.
 
-- `drift_status` — session rollup: live score, verdict, drift rate, smoothed
-  trend, active profile. Start here.
+- `drift_status` — rollup for that id: live score, verdict, drift rate,
+  smoothed trend, active profile. Start here.
 - `drift_recent` — the last N turns with scores and top offenders; use to see
   whether drift is rising or was a one-off.
 - `drift_explain` — component breakdown of the latest turn (which behaviors —

@@ -5,7 +5,8 @@ allowed-tools: mcp__plugin_drift-detector_drift-detector__drift_status, mcp__plu
 
 Produce a drift report for the current session.
 
-Gather data with the MCP tools: `drift_status` for the rollup, `drift_recent`
+Pass this session's id to every MCP call. With no id the tools return an empty
+ok session. Gather data with `drift_status` for the rollup, `drift_recent`
 (limit 10) for the per-turn history, and `drift_explain` for the latest turn's
 component breakdown.
 
