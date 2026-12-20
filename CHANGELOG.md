@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Each session has its own row and badge file. A new session starts at `ok`.
+  The status line reads that file. `drift_status` with no session id returns
+  an empty ok session.
+- Stop writing `CLAUDE.md` and `AGENTS.md`. The nudge is a hook message:
+  `UserPromptSubmit` on Claude Code, `PostToolUse` on Grok. OpenCode uses
+  `opencode/index.js` and its own database.
 - Stop writing the score JSON to fd 3. That descriptor is often the open
   SQLite file, so the write replaced the database header and `drift_status`
   failed with "file is not a database". The hook never read fd 3.

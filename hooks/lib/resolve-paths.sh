@@ -66,7 +66,8 @@ DD_DEBUG_SENTINEL="${DD_DATA_ROOT}/.debug"
 export DD_INCREMENTAL_LOCK="${DD_DATA_ROOT}/.incremental.lock"
 export DD_JUDGE_LOCK="${DD_DATA_ROOT}/.judge.lock"
 
-# The badge — read by statusline on every render. <=32 bytes, mode 0600.
+# Legacy global file. The status line does not read it. Badges are
+# ${DD_DATA_ROOT}/badges/<session slug>, written by the hooks.
 export DD_BADGE="${CLAUDE_CONFIG_DIR}/.drift-state"
 
 # Engine + scripts (read-only, inside the plugin).
@@ -180,5 +181,44 @@ dd_profile_path() {
 # Ensure the writable data tree exists. Idempotent.
 dd_ensure_dirs() {
   mkdir -p "${DD_DATA_ROOT}" "${DD_PROFILES_DIR}" "${DD_MARKERS_DIR}" \
-           "${DD_CONTROLLER_DIR}" "${DD_LOGS_DIR}/archive" 2>/dev/null || true
+           "${DD_CONTROLLER_DIR}" "${DD_DATA_ROOT}/badges" \
+           "${DD_LOGS_DIR}/archive" 2>/dev/null || true
+}
+
+# Grok sets these on plugin hooks. Claude does not.
+dd_is_grok() {
+  [ -n "${GROK_SESSION_ID:-}${GROK_PLUGIN_ROOT:-}" ]
+}
+
+# First non-empty string field. Args: json, key, [alt key...]
+dd_json_field() {
+  local raw="$1"
+  shift
+  local py
+  py="$(dd_python 2>/dev/null || true)"
+  [ -n "${py}" ] || return 0
+  printf '%s' "${raw}" | "${py}" -c '
+import json, sys
+raw = sys.stdin.read()
+try:
+    data = json.loads(raw) if raw.strip() else {}
+except Exception:
+    data = {}
+if not isinstance(data, dict):
+    data = {}
+for key in sys.argv[1:]:
+    value = data.get(key)
+    if isinstance(value, str) and value.strip():
+        print(value.strip())
+        break
+else:
+    print("")
+' "$@" 2>/dev/null
+}
+
+# Per-session badge. The status line reads this file, never a global one.
+dd_badge_file() {
+  local slug
+  slug="$(dd_slug "${1:-}")"
+  printf '%s\n' "${DD_DATA_ROOT}/badges/${slug}"
 }

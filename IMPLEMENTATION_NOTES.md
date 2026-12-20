@@ -37,17 +37,18 @@ State machine across the session lifecycle:
 
 - **SessionStart** (`hooks/session-init.sh`) — creates the writable data tree,
   applies the idempotent schema (`scripts/schema.sql`), seeds the active profile
-  (`caveman`) and a neutral badge, and prunes stale markers.
-- **Stop** (`hooks/capture-stop.sh`) — the core path. Reads `session_id` +
-  `transcript_path` from the hook payload, calls `scripts/score.py` to tail the
-  last assistant turn, score it against the active profile via the engine, and
-  persist a row + per-session rollup to the WAL-mode SQLite index. Writes the
-  badge (`state|pct`, atomic, 0600) that the status line reads. If the turn
-  drifted, drops a one-shot marker.
-- **UserPromptSubmit** (`hooks/inject-correction.sh`) — before the model sees
-  the new prompt, consumes any pending marker (rename-then-read, so it fires
-  exactly once) and emits `additionalContext` reminding the model of the active
-  contract.
+  (`caveman`), inserts this session's row at zero turns, and writes `ok|0` to
+  that session's badge file if it does not exist yet. A resume keeps its badge.
+- **Stop** (`hooks/capture-stop.sh`) — the core path. Reads `session_id` or
+  `sessionId` plus `transcript_path` from the hook payload, calls
+  `scripts/score.py` to score the last assistant turn, and persists the row
+  plus the per-session rollup. Writes `badges/<session>` (`state|pct`, atomic,
+  0600). It does not edit project markdown.
+- **UserPromptSubmit** (`hooks/inject-correction.sh`) — Claude Code only. Asks
+  the controller whether to nudge and emits `additionalContext`. Silent on Grok,
+  which discards that field.
+- **PostToolUse** (`hooks/inject-post-tool.sh`) — Grok only, once per prompt.
+  Same nudge, delivered where Grok keeps `additionalContext`.
 - **MCP server** (`mcp/server.py` via `scripts/mcp-server.sh`) — a zero-dep
   stdlib JSON-RPC stdio server, DB opened `mode=ro`, exposing `drift_status`,
   `drift_recent`, `drift_explain`.
@@ -73,15 +74,16 @@ worse; `verdict` flips to `drift` at the profile threshold.
   worth a broken turn.
 - **Writable state lives outside the plugin cache.** The cache dir is read-only
   and wiped on update, so all mutable state goes under `$CLAUDE_PLUGIN_DATA`
-  (`~/.claude/plugins/data/drift-detector-88plug/`); the badge lives under
-  `$CLAUDE_CONFIG_DIR` so the status line reads it regardless of plugin version.
-  `hooks/lib/resolve-paths.sh` resolves these with a glob fallback.
+  (`~/.claude/plugins/data/drift-detector-88plug/`). Grok uses
+  `$GROK_PLUGIN_DATA` when that is set. Each session's badge is
+  `badges/<slug>` inside that directory. `hooks/lib/resolve-paths.sh` resolves
+  the root. The status line reads the badge for the `session_id` on stdin.
 - **WAL + read-only MCP.** The Stop-hook writer and the MCP reader never block
   each other; the DB is rebuildable from transcripts (`score.py --rebuild`), so
   `/drift-detector:reset all` is safe.
-- **Badge is dumb and tiny.** The status line does a single file read + printf —
-  no python, no DB — so it stays cheap on every render, and composes with a
-  pre-existing statusline.
+- **Badge is per session.** The status line parses `session_id` from stdin and
+  reads that session's badge file. A missing file is `ok`. It still composes
+  with a pre-existing statusline.
 - **One-shot, quiet correction.** The nudge fires once per drift event and tells
   the model not to mention it, avoiding a nagging feedback loop.
 - **Profiles with inheritance.** `extends` deep-merges onto a bundled profile so

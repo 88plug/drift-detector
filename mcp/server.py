@@ -11,7 +11,7 @@ DB. Every tool degrades gracefully when the DB / profiles dir does not exist
 yet, returning empty-but-valid results rather than erroring.
 
 Tools exposed:
-  drift_status         — rollup for the current/most-recent session
+  drift_status         — rollup for the session_id argument, else an empty ok session
   drift_recent         — the last N scored turns (ts, score, verdict, profile)
   drift_explain        — score arbitrary text against a profile (live, no DB)
   drift_list_profiles  — enumerate available profiles + which is active
@@ -191,15 +191,20 @@ def discover_profiles() -> List[Dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 # Tool implementations
 # --------------------------------------------------------------------------- #
-def _latest_session(
-    con: sqlite3.Connection, session_id: Optional[str]
-) -> Optional[str]:
-    if session_id:
-        return session_id
-    row = con.execute(
-        "SELECT session_id FROM sessions ORDER BY last_ts DESC LIMIT 1"
-    ).fetchone()
-    return row["session_id"] if row else None
+def _bound_session(args: Dict[str, Any]) -> Optional[str]:
+    """Session this call is allowed to read.
+
+    A missing id is an empty session. The previous session's row is never
+    the default: a new window was opening on that row's score.
+    """
+    raw = args.get("session_id")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    for key in ("DD_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID"):
+        env = os.environ.get(key, "").strip()
+        if env:
+            return env
+    return None
 
 
 def tool_drift_status(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -216,9 +221,9 @@ def tool_drift_status(args: Dict[str, Any]) -> Dict[str, Any]:
     if con is None:
         return {**empty, "reason": "no drift data yet"}
     try:
-        sid = _latest_session(con, args.get("session_id"))
+        sid = _bound_session(args)
         if not sid:
-            return {**empty, "reason": "no sessions recorded"}
+            return {**empty, "available": True, "reason": "pass session_id"}
         row = con.execute(
             """SELECT session_id, turns, drift_turns, last_score, max_score,
                       ewma_score, profile, first_ts, last_ts
@@ -254,14 +259,14 @@ def tool_drift_recent(args: Dict[str, Any]) -> Dict[str, Any]:
     if con is None:
         return {"available": False, "events": []}
     try:
-        sid = _latest_session(con, args.get("session_id"))
+        sid = _bound_session(args)
+        if not sid:
+            return {"available": True, "session_id": "", "events": []}
         try:
             limit = int(args.get("limit", 10))
         except (TypeError, ValueError):
             limit = 10
         limit = max(1, min(50, limit))
-        if not sid:
-            return {"available": False, "events": []}
         rows = con.execute(
             """SELECT ts, score, verdict, profile
                FROM scores WHERE session_id=? ORDER BY id DESC LIMIT ?""",
@@ -356,7 +361,7 @@ TOOLS = {
             "properties": {
                 "session_id": {
                     "type": "string",
-                    "description": "Defaults to the most recent session.",
+                    "description": "Session to read. Required. Omit and the tool returns an empty ok session, not the previous one.",
                 },
             },
         },
@@ -372,7 +377,10 @@ TOOLS = {
         "schema": {
             "type": "object",
             "properties": {
-                "session_id": {"type": "string"},
+                "session_id": {
+                    "type": "string",
+                    "description": "Session to read. Required. Omit and the tool returns no turns.",
+                },
                 "limit": {
                     "type": "integer",
                     "minimum": 1,
@@ -494,6 +502,12 @@ def handle(req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if method == "tools/call":
         name = params.get("name")
         args = params.get("arguments") or {}
+        if not isinstance(args, dict):
+            args = {}
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        oc_sid = meta.get("ai.opencode/sessionID")
+        if isinstance(oc_sid, str) and oc_sid.strip() and not args.get("session_id"):
+            args = {**args, "session_id": oc_sid.strip()}
         if not isinstance(name, str):
             return _result(
                 rid,

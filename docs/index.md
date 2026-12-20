@@ -73,8 +73,9 @@ After `install.sh`, the Claude Code statusline shows a live drift segment:
 Trajectory arrows: `↑` rising, `↓` recovering, `→` stable. Clean sessions
 suppress the arrow. A dialogic segment (fit/eng) may append when present.
 
-The badge is a single file read of `~/.claude/.drift-state` — no Python, no DB
-on the hot path. Uninstall with:
+The badge is one file under the harness data directory, `badges/<session id>`.
+A missing file renders `fit 0%`. The status line does not read
+`~/.claude/.drift-state`. Uninstall with:
 
 ```bash
 bash "$(/plugin path drift-detector)/install.sh" --uninstall
