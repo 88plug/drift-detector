@@ -39,6 +39,7 @@ print(d.get(sys.argv[2],"") or "")' "${INPUT}" "$1" 2>/dev/null
 }
 
 SESSION_ID="$(read_field session_id)"
+[ -z "${SESSION_ID}" ] && SESSION_ID="$(read_field sessionId)"
 TRANSCRIPT="$(read_field transcript_path)"
 [ -z "${SESSION_ID}" ] && SESSION_ID="unknown"
 
@@ -128,8 +129,8 @@ if [ -n "${CTRL_BADGE}" ]; then
   BADGE="$(printf '%s' "${CTRL_BADGE}" | tail -n1 | tr -d '\n\r' | head -c 64)"
 fi
 
-# --- Write the badge atomically ------------------------------------------- #
-printf '%s' "${BADGE}" | dd_atomic_write "${DD_BADGE}" 0600
+# --- Write this session's badge. Never the global file. ------------------- #
+printf '%s' "${BADGE}" | dd_atomic_write "$(dd_badge_file "${SESSION_ID}")" 0600
 dd_log_debug "scored session=${SESSION_ID} badge=${BADGE} profile=${PROFILE_NAME}"
 
 # --- Stash offenders for the next correction ------------------------------- #
@@ -141,49 +142,5 @@ if [ -n "${OFFENDERS}" ]; then
 else
   rm -f "${OFF_FILE}" 2>/dev/null || true
 fi
-
-# --- Auto-calibrate CLAUDE.md every 10 cumulative drift turns -------------- #
-# If we're in a project with a writable CLAUDE.md (or we can create one), and
-# the project has accumulated at least 10 drift turns total, regenerate the
-# anti-drift guidance block. This is best-effort and never breaks the session.
-_maybe_calibrate() {
-  [ -n "${PY}" ]               || return 0
-  [ -n "${CLAUDE_PROJECT_DIR:-}" ] || return 0
-  [ -d "${CLAUDE_PROJECT_DIR}" ]   || return 0
-
-  local target="${CLAUDE_PROJECT_DIR}/CLAUDE.md"
-  local update_py="${CLAUDE_PLUGIN_ROOT}/scripts/update_guidance.py"
-  [ -f "${update_py}" ] || return 0
-
-  # Count cumulative drift turns for this project directory (all sessions).
-  local total_drift
-  total_drift="$(DD_DB_PATH="${DD_DB}" ${PY} -c "
-import sqlite3, os
-db = os.environ.get('DD_DB_PATH', '')
-try:
-    con = sqlite3.connect('file:' + db + '?mode=ro', uri=True)
-    row = con.execute('SELECT SUM(drift_turns) FROM sessions').fetchone()
-    print(int(row[0] or 0))
-    con.close()
-except Exception:
-    print(0)
-" 2>/dev/null)"
-  total_drift="${total_drift:-0}"
-  case "${total_drift}" in (*[!0-9]*|"") total_drift=0;; esac
-
-  # Fire on every 10th drift turn (0, 10, 20, …). Skip if < 10.
-  [ "${total_drift}" -ge 10 ] || return 0
-  local rem=$(( total_drift % 10 ))
-  [ "${rem}" -eq 0 ] || return 0
-
-  ${PY} "${update_py}" \
-    --db "${DD_DB}" \
-    --output "${target}" \
-    --sessions 50 \
-    --min-drift-turns 5 \
-    >> "${DD_LOGS_DIR}/calibrate.log" 2>&1 || true
-  dd_log_debug "calibration triggered at drift_turns=${total_drift} → ${target}"
-}
-_maybe_calibrate
 
 exit 0

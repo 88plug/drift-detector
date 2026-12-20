@@ -54,6 +54,13 @@
           { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/inject-correction.sh\"", "timeout": 10 }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/inject-post-tool.sh\"", "timeout": 10 }
+        ]
+      }
     ]
   },
 

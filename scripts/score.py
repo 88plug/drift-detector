@@ -251,7 +251,12 @@ def persist(
         )
     else:
         turns, ewma, mx = row
-        new_ewma = EWMA_ALPHA * score + (1 - EWMA_ALPHA) * float(ewma)
+        # Session start inserts a zero-turn row so a new window reads ok.
+        # The first real score is the baseline, not a blend with that zero.
+        if int(turns) == 0:
+            new_ewma = score
+        else:
+            new_ewma = EWMA_ALPHA * score + (1 - EWMA_ALPHA) * float(ewma)
         con.execute(
             """UPDATE sessions SET last_ts=?, turns=turns+1,
                    drift_turns=drift_turns+?, last_score=?,
@@ -326,6 +331,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="drift-detector scorer + persistence")
     ap.add_argument("--transcript")
     ap.add_argument("--text")
+    ap.add_argument("--text-file", help="Read the turn text from this file.")
     ap.add_argument("--session", default="unknown")
     ap.add_argument("--db")
     ap.add_argument("--schema")
@@ -397,7 +403,10 @@ def main(argv=None) -> int:
             pass
 
     # Gather the text(s) to score.
-    if args.text is not None:
+    if args.text_file:
+        with open(args.text_file, "r", encoding="utf-8") as fh:
+            turns = [fh.read()]
+    elif args.text is not None:
         turns = [args.text]
     elif args.transcript and os.path.isfile(args.transcript):
         turns = (

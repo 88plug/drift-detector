@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
 # statusline.sh — hot-path drift badge renderer.
 #
-# Claude Code invokes the statusLine command on every render and pipes a JSON
-# blob on stdin (session info, model, cwd, etc.). This script must be FAST: a
-# single file read + printf, no python, no DB. It reads the precomputed badge
-# at $CLAUDE_CONFIG_DIR/.drift-state ('state|pct') and prints a colored segment.
+# Claude Code and Grok pipe a JSON blob on stdin, including session_id.
+# This script reads that session's badge file and nothing else. A missing
+# file is ok|0, so a new window does not show the previous session.
 #
 # If a prior statusLine existed before install, install.sh saved it to
 # scripts/.prior-statusline; we run it first and prepend the drift badge so we
 # compose rather than clobber the user's existing statusline.
 set -u
 
-CONFIG_DIR="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
-BADGE_FILE="${CONFIG_DIR}/.drift-state"
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PRIOR="${SELF_DIR}/.prior-statusline"
+# shellcheck source=../hooks/lib/resolve-paths.sh
+. "${SELF_DIR}/../hooks/lib/resolve-paths.sh"
 
 # Capture stdin once; both we and the prior statusline may want it.
 STDIN_JSON=""
@@ -41,7 +40,15 @@ fi
 # trajectory engine's (rising/recovering/stable). The dialogic segment (if
 # present) is appended verbatim — it already carries fit:/eng: numbers.
 state="ok"; vel=""; pct="0"; dialogic=""
-if [ -r "${BADGE_FILE}" ]; then
+SESSION_ID=""
+if [ -n "${STDIN_JSON}" ]; then
+  SESSION_ID="$(dd_json_field "${STDIN_JSON}" session_id sessionId)"
+fi
+BADGE_FILE=""
+if [ -n "${SESSION_ID}" ]; then
+  BADGE_FILE="$(dd_badge_file "${SESSION_ID}")"
+fi
+if [ -n "${BADGE_FILE}" ] && [ -r "${BADGE_FILE}" ]; then
   raw="$(head -c 64 "${BADGE_FILE}" 2>/dev/null | tr -d '\n\r')"
   # Split on '|': field 1 = state[:vel], field 2 = pct, field 3 = dialogic.
   f1="${raw%%|*}"; rest="${raw#*|}"

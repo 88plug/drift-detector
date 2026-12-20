@@ -450,7 +450,14 @@ def main() -> None:
     )
     ap.add_argument("--db", default=None, help="Path to drift.db (stylometric signal)")
     ap.add_argument(
-        "--output", required=True, help="Path to CLAUDE.md / AGENTS.md to update"
+        "--output",
+        default=None,
+        help="Only used with --write-markdown. The plugin does not write project files.",
+    )
+    ap.add_argument(
+        "--write-markdown",
+        action="store_true",
+        help="Write the block to --output. Off by default. Do not point this at CLAUDE.md or AGENTS.md.",
     )
     ap.add_argument(
         "--sessions",
@@ -520,12 +527,14 @@ def main() -> None:
 
     block = build_block(stats, drifted, args.sessions, mistakes=mistakes)
 
-    if args.dry_run:
-        print(block)
+    print(block)
+    if not args.write_markdown:
         return
-
+    if not args.output:
+        print("update_guidance: --write-markdown needs --output", file=sys.stderr)
+        sys.exit(1)
     action = update_file(args.output, block, dry_run=False)
-    print(f"update_guidance: {action} → {args.output}")
+    print(f"update_guidance: {action} → {args.output}", file=sys.stderr)
 
 
 if __name__ == "__main__":
