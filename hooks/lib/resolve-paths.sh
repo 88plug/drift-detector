@@ -66,7 +66,8 @@ DD_DEBUG_SENTINEL="${DD_DATA_ROOT}/.debug"
 export DD_INCREMENTAL_LOCK="${DD_DATA_ROOT}/.incremental.lock"
 export DD_JUDGE_LOCK="${DD_DATA_ROOT}/.judge.lock"
 
-# The badge — read by statusline on every render. <=32 bytes, mode 0600.
+# Legacy global file. The status line does not read it. Badges are
+# ${DD_DATA_ROOT}/badges/<session slug>, written by the hooks.
 export DD_BADGE="${CLAUDE_CONFIG_DIR}/.drift-state"
 
 # Engine + scripts (read-only, inside the plugin).

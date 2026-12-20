@@ -100,11 +100,11 @@ Two irreducible FNs remain: one credential provision in ok context and one bare 
 - `/drift-detector:profile [name|list|show]` — switch or inspect the active profile
 - `/drift-detector:reset [session|all]` — clear live state (or the rebuildable index)
 - `/drift-detector:debug [on|off]` — toggle structured hook logging
-- `/drift-detector:calibrate` — analyse history and update project anti-drift guidance in CLAUDE.md
+- `/drift-detector:calibrate` — read this session's rollup from the database. Does not edit project files.
 
 ## How it works
 
-`SessionStart` initializes writable state. `Stop` tails the transcript, scores the last assistant turn (`src/lib/drift_score.py`), persists to a WAL-mode SQLite index, writes the badge, and drops a marker if the turn drifted. The next `UserPromptSubmit` consumes that marker and injects a short correction. A read-mostly MCP server (model context protocol) exposes state to the model.
+`SessionStart` inserts this session's row at `ok` and writes only that session's badge. `Stop` scores the last assistant turn (`src/lib/drift_score.py`) into the harness data directory. Claude Code injects a nudge on the next `UserPromptSubmit`. Grok drops that output, so the same nudge goes out on `PostToolUse`. OpenCode scores from `opencode/index.js` and writes a session instruction. Nothing writes `CLAUDE.md` or `AGENTS.md`. The MCP server answers `drift_status` for the session id it is given. With no id it returns an empty ok session.
 
 The **point engine** answers "how bad is *this* turn?" with one number. The **trajectory layer** (`src/lib/drift_trajectory.py`) treats drift as a vector: velocity, plateau detection, repeating-spike cycles. An **eval-only ExtraTree classifier** (`scripts/backtest_real.py`) stacks on top for the real-corpus eval. The **DCD pipeline** scans the 10 turns after a candidate for user correction signals, recovering delayed feedback.
 
